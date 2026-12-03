@@ -1,0 +1,4 @@
+-r requirements.txt
+transformers>=4.48,<5
+Pillow>=10,<13
+datasets>=3.2,<5
