@@ -1,0 +1,40 @@
+{
+  "dataset": "synthetic",
+  "n_samples": 360,
+  "config": {
+    "data": null,
+    "epochs": 100,
+    "neighbors": 10,
+    "clusters": 3,
+    "seed": 42,
+    "weighted": false,
+    "temperature": 0.2,
+    "lr": 0.005,
+    "out": "outputs/demo"
+  },
+  "initial_loss": 8.37519645690918,
+  "final_loss": 4.970250129699707,
+  "metrics": {
+    "raw_concat": {
+      "silhouette": 0.12078116834163666,
+      "acc": 0.8194444444444444,
+      "nmi": 0.47866955540064704,
+      "ari": 0.5368780886090994,
+      "macro_f1": 0.8188251008168682
+    },
+    "gcn_mean": {
+      "silhouette": 0.12539903819561005,
+      "acc": 0.7777777777777778,
+      "nmi": 0.43906912907714185,
+      "ari": 0.4465756635249135,
+      "macro_f1": 0.7794759905292458
+    },
+    "gcn_fusion": {
+      "silhouette": 0.0852300375699997,
+      "acc": 0.4027777777777778,
+      "nmi": 0.01840581805794552,
+      "ari": 0.015106321627959274,
+      "macro_f1": 0.40046749610460225
+    }
+  }
+}
