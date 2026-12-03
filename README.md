@@ -32,7 +32,34 @@ Use the same input perturbation, K-means settings, cluster count and seeds for e
 
 Outputs: `outputs/robustness/report.json` (all trials, mean/std, paired differences and wins/ties/losses), `summary.csv`, and metric curves with standard-deviation error bars. Standard deviations over three seeds are not confidence intervals. The fixed dataset subset, small sample count, and simulated corruptions limit generalization. Do not select only successful noise levels or claim a universal advantage. Future experiments should test harder categories, another dataset, more independent sampling seeds, and image corruption as well.
 
-The updated [GitHub Actions workflow](../../actions/workflows/real-benchmark.yml) runs the clean and corrupted real-data benchmarks on CPU and uploads the report and curves as an artifact. It can also be triggered manually. Actions runtime dependencies are updated to checkout v5, setup-python v6 and upload-artifact v5. New v3 results are pending execution; no prefilled scores.
+The updated [GitHub Actions workflow](../../actions/workflows/real-benchmark.yml) runs the clean and corrupted real-data benchmarks on CPU and uploads the report and curves as an artifact. It can also be triggered manually. Actions runtime dependencies are updated to checkout v5, setup-python v6 and upload-artifact v5. The v3 workflow has completed; measured results are below.
+
+### Verified v3 results (2026-12-03)
+
+[Real-data workflow #2](../../actions/runs/47081153204) and [test workflow #3](../../actions/runs/47081153309) completed successfully on the v3 commit `e885790`. The full [experiment artifact](../../actions/runs/47081153204/artifacts/15706971337) contains the JSON report, CSV and plots (subject to GitHub artifact retention). The following ACC means are transcribed from the actual job log, across seeds 42, 43 and 44, with 150 real product pairs, five categories, 100 epochs, and fixed K=5. Corruption was applied only to the text embeddings.
+
+| Corruption | Level | Image only | Text only | Raw concat | Ordinary smoothing | Gated smoothing | Ordinary residual GCN | Reliability GCN |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| swap | 0 | 100.00% | 100.00% | 100.00% | 100.00% | 100.00% | 100.00% | 100.00% |
+| swap | 0.25 | 100.00% | 79.11% | 80.67% | 84.89% | 83.56% | 85.56% | 84.67% |
+| swap | 0.5 | 100.00% | 59.11% | 61.33% | 65.33% | 64.44% | 69.78% | 65.33% |
+| swap | 0.75 | 100.00% | 40.22% | 40.89% | 41.33% | 41.56% | 42.89% | 41.33% |
+| gaussian | 0 | 100.00% | 100.00% | 100.00% | 100.00% | 100.00% | 100.00% | 100.00% |
+| gaussian | 0.25 | 100.00% | 100.00% | 100.00% | 100.00% | 100.00% | 100.00% | 100.00% |
+| gaussian | 0.5 | 100.00% | 99.78% | 100.00% | 100.00% | 100.00% | 100.00% | 100.00% |
+| gaussian | 0.75 | 100.00% | 99.56% | 100.00% | 100.00% | 100.00% | 100.00% | 100.00% |
+
+At 25%, 50% and 75% row swaps, the proposed method improves over raw concatenation by 4.00, 4.00 and 0.44 percentage points, respectively (8 wins, 1 tie across the nine corrupted swap trials). However, it underperforms ordinary residual GCN by 0.89, 4.44 and 1.56 points (0 wins, 2 ties, 7 losses). The image-only baseline remains at 100% because the image embeddings are left uncorrupted. Gaussian perturbations in the tested range do not distinguish the fusion methods by ACC. These findings do not establish a benefit from the proposed reliability gate or superiority over the strongest baseline. They motivate the next research question rather than a success claim.
+
+### Known limitations and intended use
+
+- Working research prototype and batch clustering CLI, not a production classifier or a validated novel algorithm. Cluster IDs are arbitrary; users must supply K. The current standard manifest clustering command uses the v2 residual benchmark; v3 reliability experiments run through `robustness.py` on the extracted NPZ.
+- Cross-view agreement is a fixed heuristic; it may suppress the clean view when the other view is corrupted. Neither the graph gate nor the fixed 80:20 residual readout learns which modality to trust.
+- One small, balanced real-data subset with easily separable categories; class words may occur in descriptions. Image-only ACC saturates. Three seeds are not evidence of generalization or statistical significance. Additional harder datasets and sampling seeds are required.
+- Synthetic corruption of text embeddings is not equivalent to real-world image degradation, missing modalities or natural caption errors. The reported results do not validate those cases.
+- The benchmark is transductive; graph construction and clustering use the full batch. No held-out or incremental inference evaluation. KNN construction and v1 full-batch contrastive training can become costly for large datasets. Current GCN training runs on CPU; CUDA acceleration applies to pretrained feature extraction only.
+- Model/data revisions and dependency versions are not fully pinned; online availability and dataset terms need checking. No external accuracy or novelty claim is made.
+- Workflow succeeded despite a remaining Node.js 20 deprecation annotation for `actions/upload-artifact@v5`. The checkout and setup-python upgrades executed successfully; the annotation does not invalidate measured results.
 
 ### Verified v2 real-data run
 
