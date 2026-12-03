@@ -1,5 +1,32 @@
 # Reliability-Aware Graph Neural Networks for Robust Multimodal Clustering
 
+**V4/V5 experimental upgrade.** Modality-quality-aware fusion, optional CUDA graph training, broader corruption experiments and browser interfaces. Prior V1–V3 code and measured results are retained below.
+
+## New method: adaptive quality-aware GCN
+
+The V3 agreement gate can punish the clean modality when its partner is corrupted. The new model keeps independent within-view graphs; it uses a small shared quality head trained to distinguish extra synthetic Gaussian degradation from the observed features. Inputs to the head are local graph cohesion, background similarity, their contrast, weighted degree and presence. The learned logit plus a fixed local-contrast prior yields sample-level softmax weights; missing views receive exactly zero weight. The observed reference may itself be corrupted, so these scores are relative proxies, **not** calibrated reliability or evidence of which modality is semantically correct.
+
+Each residual GCN reconstructs its own modality. Cross-view alignment is attenuated by graph-neighborhood overlap and the minimum modality weight. The final representation concatenates independently smoothed input features (80% squared-norm weight) and learned graph embeddings (20%), with each modality weighted by the square root of its quality weight. This prevents direct cross-view graph message propagation, but does not guarantee immunity to mismatched pairs. A row permutation preserves a view's marginal feature quality; identifying the wrong side without external evidence can be impossible.
+
+## Run it on GitHub (no local installation)
+
+Open [Adaptive multimodal benchmark](../../actions/workflows/adaptive-benchmark.yml), select Run workflow and main. The CPU workflow runs the original fashion subset, a harder five-category clothing subset, and a separate Flickr30k image-caption adapter (unlabeled). The external dataset schema/access is not yet verified. Each job uploads JSON, CSV, metric plots and a standalone HTML dashboard. Download the artifact and open index.html in a browser. No raw third-party images/captions are uploaded.
+
+The fashion protocol uses 150 pairs per subset, 3 seeds, 100 epochs and swap/Gaussian/missing-view corruption of image, text or both, with levels 0/.25/.5/.75 (one shared clean condition). Nine methods include single views, concatenation, V2, V3, adaptive raw, adaptive smoothing, equal-weight readout of the same trained adaptive encoder, and adaptive GCN. The last comparison isolates the readout weight change only, not the effect of weights on training. Both-missing samples remain in the stress-test denominator and are fundamentally unidentifiable; the ordinary inference CLI rejects such inputs. The Flickr adapter uses first natural captions and no class labels; silhouette is exploratory and cannot establish semantic accuracy. A second labeled dataset (e.g. aligned BDGP feature NPZ) remains necessary. All comparisons are transductive, with fixed K and no label-based model selection. No V4/V5 scores are claimed until the workflow runs.
+
+## Local use (optional)
+
+```bash
+python -m pip install -r requirements-multimodal.txt
+python multimodal.py --manifest paired.csv --extract-only --device auto --out outputs/paired.npz
+python cluster.py --data outputs/paired.npz --clusters 5 --device auto
+python adaptive_benchmark.py --data outputs/paired.npz --clusters 5 --device auto
+```
+
+Set neighbors and cluster count below the batch size. `--device auto` selects CUDA if PyTorch supports it; `--device cpu` works on GitHub. Sparse graph encoder and quality-head training now support CUDA in the new CLI/benchmark; KNN, K-means, plotting and old V1 entry remain CPU. GPU runtime has not been validated on a CUDA runner. For the optional local visual app, `python -m pip install -r requirements-app.txt`, then `streamlit run app.py`. Upload a paired NPZ or images plus CSV with exact filenames; download cluster assignments and inspect quality weights and a PCA scatter plot. The app is a local prototype, not a deployed website; manual interactive testing is pending. Use trusted data only. Models and dataset revisions are still not fully pinned.
+
+## Historical V3 documentation
+
 **Research prototype (v3).** The project investigates whether cross-view agreement can reduce harmful graph propagation when paired image/text features are noisy or mismatched. This is an experimental heuristic, not a claim of originality, learned reliability, or superiority over prior work.
 
 ## v3: Cross-modal reliability

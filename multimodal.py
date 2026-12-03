@@ -12,6 +12,7 @@ CLIP_ID = 'openai/clip-vit-base-patch32'
 BERT_ID = 'google-bert/bert-base-uncased'
 FASHION_ID = 'ashraq/fashion-product-images-small'
 CATEGORIES = ('Tshirts', 'Casual Shoes', 'Watches', 'Handbags', 'Sunglasses')
+FINE_CATEGORIES = ('Tshirts', 'Shirts', 'Tops', 'Kurtas', 'Sweatshirts')
 
 
 def read_manifest(path):
@@ -43,13 +44,13 @@ def validate_rows(rows):
     return rows
 
 
-def fashion_rows(per_class=30, seed=42, dataset_id=FASHION_ID, revision=None):
+def fashion_rows(per_class=30, seed=42, dataset_id=FASHION_ID, revision=None, categories=CATEGORIES):
     from datasets import load_dataset
     if per_class < 1:
         raise ValueError('per_class must be positive')
     ds = load_dataset(dataset_id, split='train', streaming=True, revision=revision)
     ds = ds.shuffle(seed=seed, buffer_size=256)
-    counts = dict.fromkeys(CATEGORIES, 0)
+    counts = dict.fromkeys(categories, 0)
     rows = []
     seen = set()
     for i, r in enumerate(ds):
@@ -139,6 +140,8 @@ def main():
     group.add_argument('--fashion', action='store_true')
     p.add_argument('--dataset-id', default=FASHION_ID)
     p.add_argument('--dataset-revision')
+    p.add_argument('--subset', choices=['original','fine-grained'], default='original')
+    p.add_argument('--extract-only', action='store_true')
     p.add_argument('--per-class', type=int, default=30)
     p.add_argument('--text-mode', choices=['clip', 'bert', 'both'], default='both')
     p.add_argument('--device', choices=['auto', 'cpu', 'cuda'], default='auto')
@@ -152,16 +155,17 @@ def main():
     a = p.parse_args()
     if a.fashion and a.offline:
         p.error('Fashion dataset requires online access; use a local manifest in offline mode.')
-    rows = fashion_rows(a.per_class, a.seed, a.dataset_id, a.dataset_revision) if a.fashion else read_manifest(a.manifest)
+    categories = CATEGORIES if a.subset == 'original' else FINE_CATEGORIES
+    rows = fashion_rows(a.per_class, a.seed, a.dataset_id, a.dataset_revision, categories) if a.fashion else read_manifest(a.manifest)
     data = extract(rows, PretrainedFeatures(a.text_mode, a.device, a.offline), a.batch_size, a.out)
     meta = {'source': a.dataset_id if a.fashion else 'local_manifest', 'dataset_revision': a.dataset_revision,
-            'sampling_seed': a.seed, 'categories': list(CATEGORIES) if a.fashion else None,
+            'sampling_seed': a.seed, 'categories': list(categories) if a.fashion else None,
             'per_class': a.per_class if a.fashion else None, 'clip': CLIP_ID,
             'bert': BERT_ID if a.text_mode != 'clip' else None, 'text_mode': a.text_mode,
             'shapes': [list(data[k].shape) for k in ('x1', 'x2')]}
     a.out.with_suffix('.metadata.json').write_text(json.dumps(meta, indent=2), encoding='utf-8')
-    clusters = a.clusters if a.clusters is not None else (len(CATEGORIES) if a.fashion else None)
-    if clusters is not None:
+    clusters = a.clusters if a.clusters is not None else (len(categories) if a.fashion else None)
+    if clusters is not None and not a.extract_only:
         from benchmark import run
         report, preds = run([data['x1'], data['x2']], data.get('y'), clusters, [42,43,44], a.neighbors, a.epochs)
         report['source'] = meta

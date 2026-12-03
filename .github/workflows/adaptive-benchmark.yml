@@ -1,0 +1,69 @@
+name: Adaptive multimodal benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'adaptive_benchmark.py'
+      - 'gcnlab/adaptive.py'
+      - 'gcnlab/device.py'
+      - 'external_data.py'
+      - 'multimodal.py'
+      - '.github/workflows/adaptive-benchmark.yml'
+permissions:
+  contents: read
+jobs:
+  fashion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        subset: [original, fine-grained]
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      TOKENIZERS_PARALLELISM: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements-multimodal.txt
+      - name: Extract paired embeddings
+        run: python multimodal.py --fashion --subset ${{ matrix.subset }} --per-class 30 --text-mode both --device cpu --extract-only --out outputs/fashion.npz
+      - name: Controlled adaptive benchmark
+        run: python adaptive_benchmark.py --data outputs/fashion.npz --clusters 5 --epochs 100 --seeds 42 43 44 --targets image text both --kinds swap gaussian missing --levels 0 .25 .5 .75 --device cpu --out outputs/adaptive
+      - name: Upload results
+        uses: actions/upload-artifact@v5
+        with:
+          name: adaptive-fashion-${{ matrix.subset }}
+          path: |
+            outputs/adaptive/
+            outputs/fashion.metadata.json
+          if-no-files-found: error
+  flickr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements-multimodal.txt
+      - run: python external_data.py --samples 150 --device cpu --out outputs/flickr.npz
+      - run: python adaptive_benchmark.py --data outputs/flickr.npz --clusters 5 --epochs 50 --seeds 42 43 44 --targets text image --kinds swap missing --levels 0 .5 --device cpu --out outputs/adaptive
+      - uses: actions/upload-artifact@v5
+        with:
+          name: adaptive-flickr-unlabeled
+          path: |
+            outputs/adaptive/
+            outputs/flickr.metadata.json
+          if-no-files-found: error

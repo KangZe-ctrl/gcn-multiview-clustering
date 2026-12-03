@@ -6,6 +6,7 @@ from torch.nn import functional as F
 from sklearn.preprocessing import normalize as l2
 from gcnlab.graph import knn_graph, normalize
 from gcnlab.model import GCNLayer
+from gcnlab.device import resolve_device
 
 
 class ResidualEncoder(nn.Module):
@@ -22,16 +23,17 @@ class ResidualEncoder(nn.Module):
         return F.normalize(z, dim=1), self.decoder(z)
 
 
-def fit_residual(views, seed=42, k=10, epochs=100, raw_graphs=None):
+def fit_residual(views, seed=42, k=10, epochs=100, raw_graphs=None, device='cpu'):
     """No labels or cluster assignments are used during representation training."""
+    device = resolve_device(device)
     torch.manual_seed(seed)
     torch.set_num_threads(2)
     views = [l2(np.asarray(x, dtype=np.float32)) for x in views]
-    xs = [torch.from_numpy(x) for x in views]
+    xs = [torch.from_numpy(x).to(device) for x in views]
     raw = [knn_graph(x, k, weighted=True) for x in views] if raw_graphs is None else raw_graphs
-    graphs = [normalize(a) for a in raw]
-    joint = normalize((raw[0] + raw[1]) * .5)
-    models = nn.ModuleList([ResidualEncoder(x.shape[1]) for x in xs])
+    graphs = [normalize(a).to(device) for a in raw]
+    joint = normalize((raw[0] + raw[1]) * .5).to(device)
+    models = nn.ModuleList([ResidualEncoder(x.shape[1]) for x in xs]).to(device)
     opt = torch.optim.AdamW(models.parameters(), lr=.003, weight_decay=1e-4)
     history = []
     for _ in range(epochs):
@@ -53,4 +55,4 @@ def fit_residual(views, seed=42, k=10, epochs=100, raw_graphs=None):
         smoothed = F.normalize(.5 * raw_x + .5 * torch.sparse.mm(joint, raw_x), dim=1)
         learned = F.normalize((a + b) / 2, dim=1)
         fused = torch.cat([smoothed * np.sqrt(.8), learned * np.sqrt(.2)], dim=1)
-    return fused.numpy(), smoothed.numpy(), history
+    return fused.cpu().numpy(), smoothed.cpu().numpy(), history

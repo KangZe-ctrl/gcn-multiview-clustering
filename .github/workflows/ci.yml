@@ -14,3 +14,4 @@ jobs:
       - run: python train.py --epochs 2 --out outputs/smoke
       - run: python benchmark.py --epochs 2 --seeds 42 --out outputs/residual-smoke
       - run: python robustness.py --epochs 2 --seeds 42 --levels 0 .5 --kinds swap --out outputs/robustness-smoke
+      - run: python adaptive_benchmark.py --epochs 2 --seeds 42 --targets text --kinds missing --levels 0 .5 --device cpu --out outputs/adaptive-smoke

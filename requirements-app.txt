@@ -1,0 +1,2 @@
+-r requirements-multimodal.txt
+streamlit>=1.40,<2
