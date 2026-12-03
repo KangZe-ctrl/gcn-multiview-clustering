@@ -4,8 +4,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
@@ -13,3 +13,4 @@ jobs:
       - run: python -m pytest -q
       - run: python train.py --epochs 2 --out outputs/smoke
       - run: python benchmark.py --epochs 2 --seeds 42 --out outputs/residual-smoke
+      - run: python robustness.py --epochs 2 --seeds 42 --levels 0 .5 --kinds swap --out outputs/robustness-smoke

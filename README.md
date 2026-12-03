@@ -1,4 +1,46 @@
-# GCN Multiview Contrastive Clustering
+# Reliability-Aware Graph Neural Networks for Robust Multimodal Clustering
+
+**Research prototype (v3).** The project investigates whether cross-view agreement can reduce harmful graph propagation when paired image/text features are noisy or mismatched. This is an experimental heuristic, not a claim of originality, learned reliability, or superiority over prior work.
+
+## v3: Cross-modal reliability
+
+For each modality, build a symmetric RBF-weighted KNN graph. For every candidate edge (i,j) in view v, use the other view u to compute:
+
+- s = (1 + cosine(x_i^u, x_j^u)) / 2
+- q = 1 if the edge also occurs in the other view's symmetric KNN graph; otherwise 0
+- r = floor + (1-floor) * sqrt(s) * (0.5 + 0.5*q)
+- A_gated[i,j] = A_original[i,j] * r
+
+The fixed floor defaults to 0.2, retaining some complementary evidence rather than deleting all disagreements. Each view is normalized separately with self-loops. The gated graphs enter the same residual GCN architecture and objective as v2, allowing matched ablations. Agreement is not equivalent to ground-truth correctness: a corrupted modality may wrongly suppress useful edges, and both views may agree on a wrong edge. The gate does not identify which modality is wrong.
+
+### Controlled robustness benchmark
+
+```bash
+python -m pip install -r requirements-multimodal.txt
+python multimodal.py --fashion --per-class 30 --text-mode both --device cpu --out outputs/fashion.npz
+python robustness.py --data outputs/fashion.npz --clusters 5 --seeds 42 43 44 --levels 0 .25 .5 .75 --epochs 100
+```
+
+For an offline synthetic smoke run: `python robustness.py --epochs 2 --seeds 42 --levels 0 .5 --kinds swap`.
+
+The default protocol applies two independent kinds of corruption to the text embeddings only, holding image features fixed:
+
+- Swap: randomly select a fraction of sample rows and cyclically permute them (mismatched text). This tests correspondence failure; a swap can still happen within the same class.
+- Gaussian: add isotropic feature noise with expected L2 norm approximately equal to the strength before renormalization. This is embedding corruption, not actual image blur or token corruption.
+
+Use the same input perturbation, K-means settings, cluster count and seeds for every method. Seven methods: image only, text only, normalized concatenation, ordinary graph smoothing, gated graph smoothing, ordinary residual GCN, gated residual GCN. The last three comparisons isolate the effect of cross-view weighting versus the same encoder and the effect of learning versus gated smoothing. No label-based parameter selection is used; labels are only used for scoring after clustering (the fashion adapter uses labels for balanced subset selection and known K).
+
+Outputs: `outputs/robustness/report.json` (all trials, mean/std, paired differences and wins/ties/losses), `summary.csv`, and metric curves with standard-deviation error bars. Standard deviations over three seeds are not confidence intervals. The fixed dataset subset, small sample count, and simulated corruptions limit generalization. Do not select only successful noise levels or claim a universal advantage. Future experiments should test harder categories, another dataset, more independent sampling seeds, and image corruption as well.
+
+The updated [GitHub Actions workflow](../../actions/workflows/real-benchmark.yml) runs the clean and corrupted real-data benchmarks on CPU and uploads the report and curves as an artifact. It can also be triggered manually. Actions runtime dependencies are updated to checkout v5, setup-python v6 and upload-artifact v5. New v3 results are pending execution; no prefilled scores.
+
+### Verified v2 real-data run
+
+The [original fashion workflow](../../actions/runs/47077966776) completed on Python 3.12. The five selected categories (150 items total) gave ACC/NMI/ARI/macro-F1 of 1.0 for every method across three seeds. This demonstrates end-to-end execution but **not** superiority: the easy subset has a ceiling effect. The original report is available via [run artifacts](../../actions/runs/47077966776/artifacts/15704712384) while retained. V3 adds corruption experiments specifically to test a more difficult condition.
+
+---
+
+## Earlier v2/v1 documentation
 
 A PyTorch research prototype for clustering paired image/text or numeric feature data. Version 2 adds raw-image and text input, pretrained CLIP/BERT embeddings, residual graph representation learning, and a real-dataset benchmark workflow. The original v1 InfoNCE implementation remains available.
 
@@ -41,7 +83,7 @@ python multimodal.py --fashion --per-class 30 --text-mode both --device cpu --ep
 
 This requests 150 items, 30 per category (Tshirts, Casual Shoes, Watches, Handbags, Sunglasses), with fixed sampling seed and three model/cluster seeds. Ground-truth categories define the subset and known K; they do not enter model training. Use `--dataset-revision` to pin a verified dataset revision. The real-data workflow also runs on relevant pushes and can be run manually via [Actions](../../actions/workflows/real-benchmark.yml). Only measured aggregate reports and metadata are uploaded as workflow artifacts.
 
-**Validation status:** the local environment did not have the pretrained weights, transformers, datasets, or external download access. The dataset adapter and real CLIP/BERT inference are implemented but not yet verified against the live dataset. Six local tests passed, including image/CSV loading and end-to-end graph clustering with a test encoder; these do not establish pretrained inference success. A completed real benchmark artifact is required before reporting any real-data accuracy.
+**Historical validation:** the local environment did not have model weights or external download access. The real-data GitHub Actions run subsequently succeeded; see the verified v2 run above.
 
 ## Improved residual GCN and baseline comparison
 

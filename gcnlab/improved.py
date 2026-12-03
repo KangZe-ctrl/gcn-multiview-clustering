@@ -22,13 +22,13 @@ class ResidualEncoder(nn.Module):
         return F.normalize(z, dim=1), self.decoder(z)
 
 
-def fit_residual(views, seed=42, k=10, epochs=100):
+def fit_residual(views, seed=42, k=10, epochs=100, raw_graphs=None):
     """No labels or cluster assignments are used during representation training."""
     torch.manual_seed(seed)
     torch.set_num_threads(2)
     views = [l2(np.asarray(x, dtype=np.float32)) for x in views]
     xs = [torch.from_numpy(x) for x in views]
-    raw = [knn_graph(x, k, weighted=True) for x in views]
+    raw = [knn_graph(x, k, weighted=True) for x in views] if raw_graphs is None else raw_graphs
     graphs = [normalize(a) for a in raw]
     joint = normalize((raw[0] + raw[1]) * .5)
     models = nn.ModuleList([ResidualEncoder(x.shape[1]) for x in xs])

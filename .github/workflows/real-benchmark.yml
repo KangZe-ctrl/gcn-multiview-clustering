@@ -1,4 +1,4 @@
-name: Real image-text benchmark
+name: Real image-text and robustness benchmark
 on:
   workflow_dispatch:
   push:
@@ -6,6 +6,7 @@ on:
     paths:
       - 'multimodal.py'
       - 'benchmark.py'
+      - 'robustness.py'
       - 'gcnlab/**'
       - 'requirements-multimodal.txt'
       - '.github/workflows/real-benchmark.yml'
@@ -20,8 +21,8 @@ jobs:
       MKL_NUM_THREADS: '2'
       TOKENIZERS_PARALLELISM: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Install CPU PyTorch and multimodal dependencies
@@ -30,11 +31,16 @@ jobs:
           python -m pip install -r requirements-multimodal.txt
       - name: Extract real product images and descriptions and benchmark
         run: python multimodal.py --fashion --per-class 30 --text-mode both --device cpu --epochs 100 --out outputs/fashion.npz
+      - name: Run controlled text corruption and reliability ablations
+        run: python robustness.py --data outputs/fashion.npz --clusters 5 --epochs 100 --seeds 42 43 44 --levels 0 .25 .5 .75 --out outputs/robustness
       - name: Upload measured aggregate report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: fashion-benchmark-report
           path: |
             outputs/fashion.report.json
             outputs/fashion.metadata.json
+            outputs/robustness/report.json
+            outputs/robustness/summary.csv
+            outputs/robustness/*.png
           if-no-files-found: error
